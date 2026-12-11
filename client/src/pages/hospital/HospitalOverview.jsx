@@ -19,15 +19,18 @@ import { formatDate } from '../../utils/formatters';
 export default function HospitalOverview() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     hospitalService
       .getOverview()
       .then(setData)
+      .catch(() => setError('Unable to load hospital portal overview.'))
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <LoadingSpinner label="Loading hospital portal..." />;
+  if (error) return <div className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{error}</div>;
 
   const hospital = data?.hospital;
   const stats = data?.stats || {};

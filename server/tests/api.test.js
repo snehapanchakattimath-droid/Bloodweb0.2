@@ -488,4 +488,62 @@ describe('Bloodweb Full-Stack API Integration Tests', () => {
     const logoutRes = await request(app).post('/api/auth/logout');
     expect(logoutRes.status).toBe(200);
   });
+
+  it('handles FormData string booleans and dispatches SMS logs to patient and donors', async () => {
+    const patReg = await request(app).post('/api/auth/register').send({
+      fullName: 'SMS Test Patient',
+      email: 'sms.patient@bloodweb.org',
+      password: 'Password123',
+      role: 'patient',
+      phone: '+1555000888',
+      city: 'Austin',
+      bloodGroup: 'O+',
+    });
+    expect(patReg.status).toBe(201);
+    const pTok = patReg.body.data.token;
+
+    const admLogin = await request(app).post('/api/auth/login').send({
+      email: 'admin@bloodweb.demo',
+      password: 'Bloodweb@2026',
+    });
+    expect(admLogin.status).toBe(200);
+    const aTok = admLogin.body.data.token;
+
+    // Normal request with string 'false' from FormData must remain isEmergency: false
+    const normalReqRes = await request(app)
+      .post('/api/requests')
+      .set('Authorization', `Bearer ${pTok}`)
+      .field('patientName', 'Normal Request Patient')
+      .field('bloodGroup', 'O+')
+      .field('componentType', 'Whole Blood')
+      .field('requiredUnits', '1')
+      .field('hospitalName', 'Test Mercy Hospital')
+      .field('city', 'Austin')
+      .field('requiredDate', new Date(Date.now() + 86400000).toISOString())
+      .field('urgencyLevel', 'Normal')
+      .field('isEmergency', 'false')
+      .field('contactPhone', '+1555000222');
+
+    expect(normalReqRes.status).toBe(201);
+    expect(normalReqRes.body.data.bloodRequest.isEmergency).toBe(false);
+
+    const newReqId = normalReqRes.body.data.bloodRequest._id;
+
+    // Admin / Blood Bank sends SMS alert to patient and matched donors
+    const smsRes = await request(app)
+      .post(`/api/requests/${newReqId}/send-sms`)
+      .set('Authorization', `Bearer ${aTok}`)
+      .send({ target: 'both', message: 'Please report to blood bank desk.' });
+
+    expect(smsRes.status).toBe(200);
+    expect(smsRes.body.data.sentCount).toBeGreaterThanOrEqual(1);
+
+    const logsRes = await request(app)
+      .get(`/api/requests/${newReqId}/sms-logs`)
+      .set('Authorization', `Bearer ${aTok}`);
+
+    expect(logsRes.status).toBe(200);
+    expect(logsRes.body.data.smsLogs.length).toBeGreaterThanOrEqual(1);
+    expect(logsRes.body.data.smsLogs[0].message).toContain('Please report to blood bank desk.');
+  });
 });

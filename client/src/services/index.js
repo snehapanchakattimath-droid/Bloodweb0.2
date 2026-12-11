@@ -115,6 +115,14 @@ export const requestService = {
     const { data } = await api.patch(`/requests/${id}/cancel`, { note });
     return data.data;
   },
+  async sendSms(id, payload) {
+    const { data } = await api.post(`/requests/${id}/send-sms`, payload);
+    return data;
+  },
+  async getSmsLogs(id) {
+    const { data } = await api.get(`/requests/${id}/sms-logs`);
+    return data.data;
+  },
 };
 
 export const donorService = {
@@ -165,7 +173,10 @@ export const patientService = {
 
 export const hospitalService = {
   async registerProfile(payload) {
-    const { data } = await api.post('/hospitals/register', payload);
+    const isFormData = payload instanceof FormData;
+    const { data } = await api.post('/hospitals/register', payload, {
+      headers: isFormData ? { 'Content-Type': 'multipart/form-data' } : undefined,
+    });
     return data.data;
   },
   async getOverview() {
@@ -177,7 +188,10 @@ export const hospitalService = {
     return data.data;
   },
   async updateProfile(payload) {
-    const { data } = await api.put('/hospitals/profile', payload);
+    const isFormData = payload instanceof FormData;
+    const { data } = await api.put('/hospitals/profile', payload, {
+      headers: isFormData ? { 'Content-Type': 'multipart/form-data' } : undefined,
+    });
     return data.data;
   },
   async addStaff(payload) {
@@ -199,6 +213,10 @@ export const notificationService = {
     const { data } = await api.get('/notifications', { params });
     return data.data;
   },
+  async getUnreadCount() {
+    const { data } = await api.get('/notifications/unread-count');
+    return data.data;
+  },
   async markRead(id) {
     const { data } = await api.patch(`/notifications/${id}/read`);
     return data.data;
@@ -206,6 +224,13 @@ export const notificationService = {
   async markAllRead() {
     const { data } = await api.patch('/notifications/read-all');
     return data;
+  },
+  async respond(id, action, extra = {}) {
+    const { data } = await api.post(`/notifications/${id}/respond`, {
+      action,
+      ...extra,
+    });
+    return data.data;
   },
 };
 
@@ -248,6 +273,25 @@ export const adminService = {
   },
   async getContactMessages() {
     const { data } = await api.get('/admin/contact-messages');
+    return data.data;
+  },
+};
+
+export const trackingService = {
+  async getSession(requestId) {
+    const { data } = await api.get(`/track/${requestId}`);
+    return data.data;
+  },
+  async sendLocation(requestId, payload) {
+    const { data } = await api.post(`/track/${requestId}/location`, payload);
+    return data.data;
+  },
+  async updateStatus(requestId, status) {
+    const { data } = await api.patch(`/track/${requestId}/status`, { status });
+    return data.data;
+  },
+  async updateSharing(requestId, payload) {
+    const { data } = await api.patch(`/track/${requestId}/sharing`, payload);
     return data.data;
   },
 };

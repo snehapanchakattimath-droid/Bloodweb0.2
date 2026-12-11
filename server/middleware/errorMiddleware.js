@@ -6,8 +6,12 @@ export function notFoundHandler(req, res, next) {
   next(new ApiError(404, `Route not found: ${req.method} ${req.originalUrl}`));
 }
 
-export function errorHandler(err, req, res, _next) {
-  let statusCode = err.statusCode || 500;
+export function errorHandler(err, req, res, next) {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  let statusCode = err.statusCode || err.status || 500;
   let message = err.message || 'Internal server error';
   let details = err.details || null;
 
@@ -49,8 +53,9 @@ export function errorHandler(err, req, res, _next) {
   }
 
   if (env.nodeEnv === 'development' && statusCode >= 500) {
+    console.error('[API 500]', err);
     response.stack = err.stack;
   }
 
-  res.status(statusCode).json(response);
+  return res.status(statusCode).json(response);
 }

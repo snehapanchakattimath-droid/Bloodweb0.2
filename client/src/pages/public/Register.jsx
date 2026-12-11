@@ -215,6 +215,9 @@ export default function Register() {
                       </option>
                     ))}
                   </select>
+                  {errors.bloodGroup && (
+                    <p className="mt-1 text-xs text-red-600">{errors.bloodGroup.message}</p>
+                  )}
                 </div>
               )}
             </div>
@@ -234,6 +237,9 @@ export default function Register() {
                       <option value="female">Female</option>
                       <option value="other">Other</option>
                     </select>
+                    {errors.gender && (
+                      <p className="mt-1 text-xs text-red-600">{errors.gender.message}</p>
+                    )}
                   </div>
                 </div>
 

@@ -9,6 +9,7 @@ export default function DonorHistory() {
   const [donations, setDonations] = useState([]);
   const [summary, setSummary] = useState({ totalDonations: 0, lastDonationDate: null });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     donorService
@@ -17,10 +18,12 @@ export default function DonorHistory() {
         setDonations(res.donations || []);
         setSummary(res.summary || { totalDonations: 0, lastDonationDate: null });
       })
+      .catch(() => setError('Unable to load donation history.'))
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <LoadingSpinner label="Loading donation history..." />;
+  if (error) return <div className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{error}</div>;
 
   return (
     <div className="space-y-6">

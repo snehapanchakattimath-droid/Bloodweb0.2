@@ -26,8 +26,12 @@ export default function PatientCreateRequest() {
           contactPhone: user?.phone || '',
           contactEmail: user?.email || '',
         }}
-        onSuccess={() => {
-          setTimeout(() => navigate('/dashboard/patient/track'), 1200);
+        onSuccess={(result) => {
+          const id = result?.bloodRequest?._id;
+          setTimeout(
+            () => navigate(id ? `/track/${id}` : '/dashboard/patient/track'),
+            900
+          );
         }}
       />
     </div>

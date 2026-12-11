@@ -28,6 +28,7 @@ export default function DonorProfile() {
     donorService
       .getMyProfile()
       .then(({ donor }) => {
+        if (!donor) return;
         setForm({
           fullName: donor.userId?.fullName || '',
           phone: donor.userId?.phone || '',

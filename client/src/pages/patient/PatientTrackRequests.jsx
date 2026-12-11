@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Eye, XCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Eye, Navigation, XCircle } from 'lucide-react';
 import { BloodGroupBadge, PriorityBadge, StatusBadge } from '../../components/Badges';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
@@ -99,7 +100,13 @@ export default function PatientTrackRequests() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    to={`/track/${r._id}`}
+                    className="btn-primary py-1.5 px-3 text-xs"
+                  >
+                    <Navigation className="h-3.5 w-3.5" /> Track Live
+                  </Link>
                   <button
                     type="button"
                     onClick={() => viewDetails(r._id)}

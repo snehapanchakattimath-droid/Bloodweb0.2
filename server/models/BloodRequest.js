@@ -133,6 +133,17 @@ const bloodRequestSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    hospitalLocation: {
+      type: {
+        type: String,
+        enum: ['Point'],
+        default: 'Point',
+      },
+      coordinates: {
+        type: [Number],
+        default: undefined,
+      },
+    },
     requiredDate: {
       type: Date,
       required: true,

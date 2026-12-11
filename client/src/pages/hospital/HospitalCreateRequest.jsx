@@ -8,6 +8,7 @@ import { hospitalService } from '../../services';
 export default function HospitalCreateRequest() {
   const [hospital, setHospital] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
@@ -15,10 +16,12 @@ export default function HospitalCreateRequest() {
     hospitalService
       .getProfile()
       .then((res) => setHospital(res.hospital))
+      .catch(() => setError('Unable to verify hospital profile.'))
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <LoadingSpinner label="Checking hospital verification..." />;
+  if (error) return <div className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{error}</div>;
 
   if (hospital?.verificationStatus !== 'verified') {
     return (
@@ -51,7 +54,13 @@ export default function HospitalCreateRequest() {
           contactPhone: hospital.phone,
           contactEmail: hospital.email,
         }}
-        onSuccess={() => setTimeout(() => navigate('/dashboard/hospital/requests'), 1200)}
+        onSuccess={(result) => {
+          const id = result?.bloodRequest?._id;
+          setTimeout(
+            () => navigate(id ? `/track/${id}` : '/dashboard/hospital/requests'),
+            900
+          );
+        }}
       />
     </div>
   );

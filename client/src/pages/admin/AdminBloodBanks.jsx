@@ -56,8 +56,13 @@ export default function AdminBloodBanks() {
   };
 
   const toggleVerify = async (bank) => {
-    await bloodBankService.update(bank._id, { isVerified: !bank.isVerified });
-    await load();
+    setError('');
+    try {
+      await bloodBankService.update(bank._id, { isVerified: !bank.isVerified });
+      await load();
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    }
   };
 
   return (

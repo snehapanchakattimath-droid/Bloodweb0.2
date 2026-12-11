@@ -11,4 +11,7 @@ export const env = {
   cookieName: process.env.COOKIE_NAME || 'Bloodweb_token',
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
   maxUploadSizeMb: Number(process.env.MAX_UPLOAD_SIZE_MB) || 5,
+  twilioAccountSid: process.env.TWILIO_ACCOUNT_SID || '',
+  twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || '',
+  twilioFromNumber: process.env.TWILIO_FROM_NUMBER || '',
 };

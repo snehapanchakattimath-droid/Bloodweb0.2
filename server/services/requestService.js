@@ -7,10 +7,12 @@ import { InventoryTransaction } from '../models/InventoryTransaction.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { runInTransaction } from '../utils/dbTransaction.js';
+import { hasKnownCityCoordinates, isValidCoordinates, resolveHospitalLocation } from '../utils/geo.js';
 import { findMatchingDonors, findMatchingVerifiedInventory } from './matchingService.js';
 import { createBulkNotifications, createNotification } from './notificationService.js';
 
 const ACTIVE_STATUSES = ['Pending', 'Under Review', 'Approved', 'Processing'];
+const MAX_OPEN_REQUESTS_PER_PATIENT = 3;
 
 const ALLOWED_TRANSITIONS = {
   Pending: ['Under Review', 'Approved', 'Rejected', 'Cancelled'],
@@ -42,6 +44,17 @@ export async function createBloodRequest({ user, payload, prescriptionDocumentPa
         'Only verified hospital accounts can submit institutional blood requests.'
       );
     }
+  } else if (user.role === 'patient') {
+    const openRequestsCount = await BloodRequest.countDocuments({
+      requesterUserId: user._id,
+      status: { $in: ACTIVE_STATUSES },
+    });
+    if (openRequestsCount >= MAX_OPEN_REQUESTS_PER_PATIENT) {
+      throw new ApiError(
+        429,
+        `You can have at most ${MAX_OPEN_REQUESTS_PER_PATIENT} open blood requests at a time.`
+      );
+    }
   }
 
   // Prevent duplicate active requests
@@ -67,7 +80,51 @@ export async function createBloodRequest({ user, payload, prescriptionDocumentPa
     payload.urgencyLevel === 'Urgent' ||
     payload.urgencyLevel === 'Critical';
 
-  // Step 3 & 4: Identify matching verified inventory & preliminary compatible donors
+  let matchedHospital = hospitalRecord;
+  if (!matchedHospital && payload.hospitalName) {
+    matchedHospital = await Hospital.findOne({
+      hospitalName: new RegExp(`^${payload.hospitalName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+      verificationStatus: 'verified',
+    }).lean();
+  }
+
+  const hasExplicitCoords =
+    payload.hospitalLat !== undefined &&
+    payload.hospitalLng !== undefined &&
+    isValidCoordinates(Number(payload.hospitalLat), Number(payload.hospitalLng));
+
+  const hospitalLocation = hasExplicitCoords
+    ? {
+        type: 'Point',
+        coordinates: [Number(payload.hospitalLng), Number(payload.hospitalLat)],
+      }
+    : resolveHospitalLocation(matchedHospital, {
+        city: payload.city,
+        hospitalLocation: payload.hospitalLocation,
+      });
+
+  let requiredDateObj = new Date(payload.requiredDate);
+  if (
+    payload.neededByTime &&
+    /^\d{2}:\d{2}$/.test(payload.neededByTime) &&
+    typeof payload.requiredDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(payload.requiredDate)
+  ) {
+    requiredDateObj = new Date(`${payload.requiredDate}T${payload.neededByTime}:00`);
+  }
+
+  const hasReliableLocation =
+    hasExplicitCoords ||
+    Boolean(
+      matchedHospital?.location?.coordinates?.length === 2 &&
+        isValidCoordinates(
+          matchedHospital.location.coordinates[1],
+          matchedHospital.location.coordinates[0]
+        )
+    ) ||
+    hasKnownCityCoordinates(payload.city);
+
+  // Step 3 & 4: Identify matching verified inventory & eligible nearby compatible donors
   const [{ exactMatches, compatibleMatches }, matchingDonors] = await Promise.all([
     findMatchingVerifiedInventory({
       bloodGroup: payload.bloodGroup,
@@ -80,6 +137,8 @@ export async function createBloodRequest({ user, payload, prescriptionDocumentPa
       bloodGroup: payload.bloodGroup,
       componentType: payload.componentType,
       city: payload.city,
+      hospitalLocation: hasReliableLocation ? hospitalLocation : null,
+      urgencyLevel: payload.urgencyLevel,
     }),
   ]);
 
@@ -100,7 +159,7 @@ export async function createBloodRequest({ user, payload, prescriptionDocumentPa
     requestCode: generateRequestCode(),
     requesterUserId: user._id,
     requesterRole: user.role,
-    hospitalId: hospitalRecord?._id,
+    hospitalId: hospitalRecord?._id || matchedHospital?._id,
     assignedBloodBankId: payload.assignedBloodBankId || matchedBankIds[0] || undefined,
     patientName: payload.patientName,
     bloodGroup: payload.bloodGroup,
@@ -108,7 +167,8 @@ export async function createBloodRequest({ user, payload, prescriptionDocumentPa
     requiredUnits: payload.requiredUnits,
     hospitalName: payload.hospitalName,
     city: payload.city,
-    requiredDate: new Date(payload.requiredDate),
+    hospitalLocation,
+    requiredDate: requiredDateObj,
     urgencyLevel: payload.urgencyLevel,
     isEmergency,
     contactPhone: payload.contactPhone,
@@ -127,21 +187,48 @@ export async function createBloodRequest({ user, payload, prescriptionDocumentPa
     ],
   });
 
-  // Step 5: Notify matching donors (privacy-safe: donor contact is NOT shared with requester)
+  // Step 5: Notify matching donors (privacy-safe: first name & hospital only; never patient phone or full name)
+  const patientFirstName =
+    String(payload.patientName || user.fullName || 'Patient').trim().split(/\s+/)[0] || 'Patient';
+  const normalizedUrgency = String(payload.urgencyLevel || 'Normal').trim().toLowerCase();
+
   const notifications = [];
+  let donorNotificationsCount = 0;
   for (const donor of matchingDonors) {
     const donorUserId = donor.userId?._id || donor.userId;
     if (!donorUserId || String(donorUserId) === String(user._id)) continue;
 
+    donorNotificationsCount += 1;
+    const distanceText = donor.distanceText || payload.city;
     notifications.push({
       recipientUserId: donorUserId,
-      type: 'matching_request',
-      title: `${isEmergency ? 'URGENT: ' : ''}${payload.bloodGroup} ${payload.componentType} Needed in ${payload.city}`,
-      message: `Request ${bloodRequest.requestCode} at ${payload.hospitalName} (${payload.city}) needs ${payload.requiredUnits} unit(s). Open your Requests tab to accept or decline.`,
+      user_id: donorUserId,
+      type: 'NEW_REQUEST',
+      request_id: bloodRequest._id,
+      from_user_id: user._id,
+      urgency: normalizedUrgency,
+      action_status: 'pending',
+      title: `${isEmergency ? 'URGENT: ' : ''}${payload.bloodGroup} Needed at ${payload.hospitalName}`,
+      message: `${patientFirstName} needs ${payload.requiredUnits} unit(s) of ${payload.bloodGroup} (${payload.componentType}) at ${payload.hospitalName} (${distanceText}).`,
       relatedModel: 'BloodRequest',
       relatedId: bloodRequest._id,
       priority: payload.urgencyLevel === 'Critical' ? 'critical' : isEmergency ? 'high' : 'medium',
+      payload: {
+        hospital: payload.hospitalName,
+        distance: distanceText,
+        distanceMeters: donor.distanceMeters ?? null,
+        units: payload.requiredUnits,
+        bloodGroup: payload.bloodGroup,
+        componentType: payload.componentType,
+        patientFirstName,
+        requestCode: bloodRequest.requestCode,
+        neededBy: requiredDateObj,
+      },
       queueEmail: isEmergency,
+      queueSms: isEmergency,
+      smsPhone: donor.userId?.phone || '',
+      recipientRole: 'donor',
+      sentByUserId: user._id,
     });
   }
 
@@ -164,7 +251,7 @@ export async function createBloodRequest({ user, payload, prescriptionDocumentPa
   return {
     bloodRequest,
     matchedInventoryCount: exactMatches.length + compatibleMatches.length,
-    notifiedDonorsCount: matchingDonors.length,
+    notifiedDonorsCount: donorNotificationsCount,
   };
 }
 
@@ -199,15 +286,13 @@ export async function updateBloodRequestStatus({ requestId, user, payload }) {
     if (user.role === 'hospital') {
       const hospital = await Hospital.findOne({ userId: user._id });
       if (hospital && hospital.verificationStatus === 'verified') {
-        const isOwnHospitalRequest =
-          existing.hospitalId && String(existing.hospitalId) === String(hospital._id);
         const linkedBank = hospital.linkedBloodBankId;
         const isLinkedToMatchedBank =
           linkedBank &&
           (String(existing.assignedBloodBankId) === String(linkedBank) ||
             existing.matchedBloodBankIds.some((id) => String(id) === String(linkedBank)));
 
-        if (isLinkedToMatchedBank || isOwnHospitalRequest) {
+        if (isLinkedToMatchedBank) {
           authorizedReviewer = true;
         }
       }
@@ -321,9 +406,113 @@ export async function updateBloodRequestStatus({ requestId, user, payload }) {
     relatedModel: 'BloodRequest',
     relatedId: updated._id,
     priority: nextStatus === 'Approved' || nextStatus === 'Fulfilled' ? 'high' : 'medium',
+    queueSms: ['Approved', 'Processing', 'Fulfilled', 'Rejected'].includes(nextStatus),
+    smsPhone: updated.contactPhone,
+    recipientRole: 'patient',
+    sentByUserId: user._id,
   });
 
   return updated;
+}
+
+export async function sendRequestSmsAlert({ requestId, user, target = 'both', customMessage = '' }) {
+  const bloodRequest = await BloodRequest.findById(requestId).populate(
+    'donorResponses.donorUserId',
+    'fullName phone'
+  );
+  if (!bloodRequest) {
+    throw new ApiError(404, 'Blood request not found');
+  }
+
+  let authorized = user.role === 'admin';
+  let senderLabel = 'Bloodweb Blood Bank';
+
+  if (user.role === 'hospital') {
+    const hospital = await Hospital.findOne({ userId: user._id }).lean();
+    if (!hospital || hospital.verificationStatus !== 'verified') {
+      throw new ApiError(403, 'Verified hospital account required to send SMS alerts');
+    }
+    senderLabel = hospital.hospitalName;
+    const isOwn = bloodRequest.hospitalId && String(bloodRequest.hospitalId) === String(hospital._id);
+    const isRequester = String(bloodRequest.requesterUserId) === String(user._id);
+    const linkedBank = hospital.linkedBloodBankId;
+    const isMatchedBank =
+      linkedBank &&
+      (String(bloodRequest.assignedBloodBankId) === String(linkedBank) ||
+        bloodRequest.matchedBloodBankIds.some((id) => String(id) === String(linkedBank)));
+    if (isOwn || isRequester || isMatchedBank) {
+      authorized = true;
+    }
+  }
+
+  if (!authorized) {
+    throw new ApiError(403, 'You are not authorized to send SMS alerts for this request');
+  }
+
+  const results = [];
+  const trimmedMsg = customMessage?.trim();
+
+  if (target === 'patient' || target === 'both') {
+    const patientMsg =
+      trimmedMsg ||
+      `${senderLabel}: Update for your ${bloodRequest.bloodGroup} ${bloodRequest.componentType} request (${bloodRequest.requestCode}). Status: ${bloodRequest.status}.`;
+    await createNotification({
+      recipientUserId: bloodRequest.requesterUserId,
+      type: 'request_status',
+      title: `SMS Alert from ${senderLabel} (${bloodRequest.requestCode})`,
+      message: patientMsg,
+      relatedModel: 'BloodRequest',
+      relatedId: bloodRequest._id,
+      priority: 'high',
+      queueSms: true,
+      smsPhone: bloodRequest.contactPhone,
+      smsBody: patientMsg,
+      recipientRole: 'patient',
+      sentByUserId: user._id,
+    });
+    results.push({ role: 'patient', phone: bloodRequest.contactPhone });
+  }
+
+  if (target === 'donors' || target === 'both') {
+    const donorNotifications = [];
+    for (const dr of bloodRequest.donorResponses || []) {
+      const donorUser = dr.donorUserId;
+      if (!donorUser?._id || dr.status === 'declined') continue;
+
+      const donorMsg =
+        trimmedMsg ||
+        `${senderLabel}: Urgent ${bloodRequest.bloodGroup} ${bloodRequest.componentType} needed for request ${bloodRequest.requestCode} in ${bloodRequest.city}. Please respond in Bloodweb.`;
+
+      donorNotifications.push({
+        recipientUserId: donorUser._id,
+        type: 'matching_request',
+        title: `Hospital SMS Alert (${bloodRequest.requestCode})`,
+        message: donorMsg,
+        relatedModel: 'BloodRequest',
+        relatedId: bloodRequest._id,
+        priority: 'high',
+        queueSms: Boolean(donorUser.phone),
+        smsPhone: donorUser.phone || '',
+        smsBody: donorMsg,
+        recipientRole: 'donor',
+        sentByUserId: user._id,
+      });
+
+      if (donorUser.phone) {
+        results.push({ role: 'donor', phone: donorUser.phone });
+      }
+    }
+
+    if (donorNotifications.length > 0) {
+      await createBulkNotifications(donorNotifications);
+    }
+  }
+
+  return {
+    requestCode: bloodRequest.requestCode,
+    sentCount: results.length,
+    targets: results,
+  };
 }
 
 export async function cancelBloodRequest({ requestId, user, note }) {

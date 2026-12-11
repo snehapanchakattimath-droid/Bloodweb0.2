@@ -1,16 +1,21 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { Droplet, ExternalLink, LogOut, Menu, X } from 'lucide-react';
+import { AlertTriangle, Droplet, ExternalLink, LogOut, Menu, Radio, X } from 'lucide-react';
 import { NotificationBell } from '../components/NotificationBell';
+import { useLiveTracking } from '../context/LiveTrackingContext';
 import { useAuth } from '../hooks/useAuth';
 import { ROLE_DASHBOARD_PATHS } from '../utils/constants';
 
 export function DashboardLayout({ title, navItems }) {
-  const { user, logout } = useAuth();
+  const { user, logout, forbiddenError, clearForbiddenError } = useAuth();
+  const { activeSharing, geoError, stopSharing } = useLiveTracking() || {};
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleLogout = async () => {
+    if (activeSharing) {
+      await stopSharing('revoked');
+    }
     await logout();
     navigate('/login');
   };
@@ -124,6 +129,78 @@ export function DashboardLayout({ title, navItems }) {
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          {user?.role === 'donor' && activeSharing && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950 shadow-sm">
+              <div className="flex items-center gap-2.5">
+                <span className="relative flex h-3 w-3 shrink-0">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                  <Radio className="relative h-3 w-3 text-emerald-600" />
+                </span>
+                <div>
+                  <p className="font-bold">
+                    Sharing live location
+                    {activeSharing.requestCode ? ` · ${activeSharing.requestCode}` : ''}
+                  </p>
+                  {geoError && (
+                    <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-amber-800">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      {geoError}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Link
+                  to={`/track/${activeSharing.requestId}`}
+                  className="rounded-lg border border-emerald-400 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  View Trip
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => stopSharing('revoked')}
+                  className="rounded-lg bg-[#D62828] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#b82020]"
+                >
+                  Stop sharing
+                </button>
+              </div>
+            </div>
+          )}
+
+          {user?.role === 'donor' && !activeSharing && geoError && (
+            <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <span>{geoError}</span>
+            </div>
+          )}
+
+          {forbiddenError && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <div>
+                <p className="font-bold">Access Restricted (403)</p>
+                <p className="text-xs text-amber-800">
+                  {forbiddenError} You are currently signed in as{' '}
+                  <strong className="uppercase">{user?.role}</strong>.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="btn-primary py-1.5 px-3 text-xs"
+                >
+                  Switch account
+                </button>
+                <button
+                  type="button"
+                  onClick={clearForbiddenError}
+                  className="btn-outline py-1.5 px-3 text-xs"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

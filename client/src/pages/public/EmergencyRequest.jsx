@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { Lock, ShieldAlert, Siren } from 'lucide-react';
 import { BloodRequestForm } from '../../components/BloodRequestForm';
+import AmbulanceAnimation from '../../components/AmbulanceAnimation';
 import { useAuth } from '../../hooks/useAuth';
 
 export default function EmergencyRequest() {
@@ -13,17 +14,20 @@ export default function EmergencyRequest() {
     <div className="bg-slate-50 py-12">
       <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
         <div className="mb-8 rounded-2xl bg-[#D62828] p-7 text-white shadow-sm">
-          <div className="flex items-center gap-3">
-            <Siren className="h-8 w-8" />
-            <div>
-              <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
-                Emergency Blood Request
-              </h1>
-              <p className="mt-1 text-sm text-red-100">
-                Submit an urgent request to immediately match verified blood banks and alert
-                compatible donors in your city.
-              </p>
+          <div className="flex flex-col items-center justify-between gap-6 md:flex-row">
+            <div className="flex items-center gap-3">
+              <Siren className="h-8 w-8 shrink-0" />
+              <div>
+                <h1 className="font-display text-2xl font-extrabold sm:text-3xl">
+                  Emergency Blood Request
+                </h1>
+                <p className="mt-1 text-sm text-red-100">
+                  Submit an urgent request to immediately match verified blood banks and alert
+                  compatible donors in your city.
+                </p>
+              </div>
             </div>
+            <AmbulanceAnimation className="max-w-[260px] shrink-0 bg-white/10 p-2.5" />
           </div>
         </div>
 

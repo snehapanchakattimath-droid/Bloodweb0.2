@@ -109,6 +109,17 @@ const hospitalSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'BloodBank',
     },
+    location: {
+      type: {
+        type: String,
+        enum: ['Point'],
+        default: 'Point',
+      },
+      coordinates: {
+        type: [Number],
+        default: undefined,
+      },
+    },
     authorizedStaff: [authorizedStaffSchema],
   },
   {

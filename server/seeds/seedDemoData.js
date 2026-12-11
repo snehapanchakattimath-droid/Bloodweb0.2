@@ -98,6 +98,7 @@ export async function seedDemoDatabase({ clearExisting = false } = {}) {
       email: 'donor@bloodweb.demo',
       phone: '+1-555-0130',
       city: 'Austin',
+      coordinates: [-97.7431, 30.285],
       bloodGroup: 'O-',
       gender: 'male',
       age: 29,
@@ -110,6 +111,7 @@ export async function seedDemoDatabase({ clearExisting = false } = {}) {
       email: 'donor2@bloodweb.demo',
       phone: '+1-555-0131',
       city: 'Austin',
+      coordinates: [-97.73, 30.275],
       bloodGroup: 'A+',
       gender: 'female',
       age: 26,
@@ -122,6 +124,7 @@ export async function seedDemoDatabase({ clearExisting = false } = {}) {
       email: 'donor3@bloodweb.demo',
       phone: '+1-555-0132',
       city: 'Dallas',
+      coordinates: [-96.797, 32.7767],
       bloodGroup: 'B+',
       gender: 'male',
       age: 34,
@@ -134,6 +137,7 @@ export async function seedDemoDatabase({ clearExisting = false } = {}) {
       email: 'donor4@bloodweb.demo',
       phone: '+1-555-0133',
       city: 'Houston',
+      coordinates: [-95.3698, 29.7604],
       bloodGroup: 'AB-',
       gender: 'female',
       age: 31,
@@ -162,6 +166,10 @@ export async function seedDemoDatabase({ clearExisting = false } = {}) {
       gender: spec.gender,
       bloodGroup: spec.bloodGroup,
       city: spec.city,
+      location: {
+        type: 'Point',
+        coordinates: spec.coordinates,
+      },
       address: `${spec.city} Demo District`,
       availabilityStatus: 'available',
       medicalEligibility: {
@@ -230,6 +238,10 @@ export async function seedDemoDatabase({ clearExisting = false } = {}) {
     verifiedBy: adminUser._id,
     verifiedAt: new Date(),
     linkedBloodBankId: bloodBankAustin._id,
+    location: {
+      type: 'Point',
+      coordinates: [-97.7431, 30.2672],
+    },
     authorizedStaff: [
       {
         fullName: 'Dr. Elena Rostova',
@@ -415,6 +427,10 @@ export async function seedDemoDatabase({ clearExisting = false } = {}) {
     requiredUnits: 2,
     hospitalName: 'Demo St. Jude Regional Hospital',
     city: 'Austin',
+    hospitalLocation: {
+      type: 'Point',
+      coordinates: [-97.7431, 30.2672],
+    },
     requiredDate: days(1),
     urgencyLevel: 'Critical',
     isEmergency: true,

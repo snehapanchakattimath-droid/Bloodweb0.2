@@ -21,5 +21,7 @@ export const updateAvailabilitySchema = z.object({
 export const respondToRequestSchema = z.object({
   response: z.enum(['accepted', 'declined']),
   shareContactWithRequester: z.boolean().optional().default(false),
+  shareLocation: z.boolean().optional().default(false),
+  locationPermissionStatus: z.enum(['shared', 'declined', 'browser_denied']).optional(),
   note: z.string().trim().max(300).optional(),
 });

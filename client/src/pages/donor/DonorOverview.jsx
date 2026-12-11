@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, Bell, Calendar, CheckCircle2, Droplet, ShieldAlert } from 'lucide-react';
+import { Activity, Bell, Calendar, CheckCircle2, Droplet } from 'lucide-react';
 import { BloodGroupBadge, PriorityBadge, StatusBadge } from '../../components/Badges';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { StatCard } from '../../components/StatCard';
@@ -9,7 +9,7 @@ import { donorService } from '../../services';
 import { formatDate, getApiErrorMessage } from '../../utils/formatters';
 
 export default function DonorOverview() {
-  const { unreadCount } = useNotifications();
+  const { unreadCount, notifications } = useNotifications();
   const [donor, setDonor] = useState(null);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -36,13 +36,30 @@ export default function DonorOverview() {
     loadData();
   }, []);
 
+  const latestMatchNotifId = notifications.find((n) =>
+    ['NEW_REQUEST', 'matching_request'].includes(n.type)
+  )?._id;
+  useEffect(() => {
+    if (!latestMatchNotifId) return;
+    donorService
+      .getIncomingRequests()
+      .then((reqRes) => setRequests(reqRes.requests || []))
+      .catch(() => {});
+  }, [latestMatchNotifId]);
+
   const toggleAvailability = async () => {
     if (!donor) return;
     setUpdatingAvail(true);
+    setError('');
     try {
       const next = donor.availabilityStatus === 'available' ? 'unavailable' : 'available';
       const res = await donorService.updateAvailability(next);
-      setDonor((prev) => ({ ...prev, availabilityStatus: res.donor.availabilityStatus }));
+      setDonor((prev) => ({
+        ...prev,
+        availabilityStatus: res?.donor?.availabilityStatus || next,
+      }));
+    } catch {
+      setError('Unable to update availability status.');
     } finally {
       setUpdatingAvail(false);
     }
@@ -77,17 +94,6 @@ export default function DonorOverview() {
               ? 'Set as Unavailable'
               : 'Mark Myself Available'}
         </button>
-      </div>
-
-      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-        <p>
-          <strong>Clinical Screening Status:</strong>{' '}
-          <span className="font-semibold capitalize">
-            {(donor?.medicalEligibility?.screeningStatus || 'pending_screening').replace(/_/g, ' ')}
-          </span>
-          . Registration does not substitute for qualified medical screening by a licensed blood bank prior to donation.
-        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -9,14 +9,18 @@ import { bloodBankService } from '../../services';
 export default function BloodBanks() {
   const [banks, setBanks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [city, setCity] = useState('');
   const [search, setSearch] = useState('');
 
   const fetchBanks = async (params = {}) => {
     setLoading(true);
+    setError('');
     try {
       const data = await bloodBankService.list({ limit: 50, ...params });
       setBanks(data.bloodBanks || []);
+    } catch {
+      setError('Unable to load participating blood banks right now.');
     } finally {
       setLoading(false);
     }
@@ -71,6 +75,8 @@ export default function BloodBanks() {
 
         {loading ? (
           <LoadingSpinner label="Loading verified blood banks..." />
+        ) : error ? (
+          <EmptyState title="Failed to load blood banks" description={error} />
         ) : banks.length === 0 ? (
           <EmptyState
             title="No verified blood banks found"

@@ -1,6 +1,8 @@
 import { BloodBank } from '../models/BloodBank.js';
 import { BloodInventory } from '../models/BloodInventory.js';
+import { Hospital } from '../models/Hospital.js';
 import { InventoryTransaction } from '../models/InventoryTransaction.js';
+import { ApiError } from '../utils/ApiError.js';
 import {
   addInventoryStock,
   deleteInventoryStock,
@@ -20,7 +22,11 @@ export const listInventory = asyncHandler(async (req, res) => {
   if (req.query.bloodGroup) filter.bloodGroup = req.query.bloodGroup;
   if (req.query.componentType) filter.componentType = req.query.componentType;
   if (req.query.stockStatus) filter.stockStatus = req.query.stockStatus;
-  if (req.query.bloodBankId) filter.bloodBankId = req.query.bloodBankId;
+
+  let allowedBankIds = null;
+  if (req.query.bloodBankId) {
+    allowedBankIds = new Set([String(req.query.bloodBankId)]);
+  }
 
   if (req.query.city) {
     const banksInCity = await BloodBank.find({
@@ -28,7 +34,10 @@ export const listInventory = asyncHandler(async (req, res) => {
     })
       .select('_id')
       .lean();
-    filter.bloodBankId = { $in: banksInCity.map((b) => b._id) };
+    const cityIds = new Set(banksInCity.map((b) => String(b._id)));
+    allowedBankIds = allowedBankIds
+      ? new Set([...allowedBankIds].filter((id) => cityIds.has(id)))
+      : cityIds;
   }
 
   // Non-admins only see verified non-expired available/low_stock units on general listing
@@ -37,20 +46,23 @@ export const listInventory = asyncHandler(async (req, res) => {
       .select('_id')
       .lean();
     const verifiedIds = new Set(verifiedBanks.map((b) => String(b._id)));
-    if (filter.bloodBankId && typeof filter.bloodBankId === 'string') {
-      if (!verifiedIds.has(filter.bloodBankId)) {
-        return res.status(200).json({
-          success: true,
-          data: { inventory: [], pagination: buildPaginationMeta(0, page, limit) },
-        });
-      }
-    } else {
-      filter.bloodBankId = { $in: verifiedBanks.map((b) => b._id) };
-    }
+    allowedBankIds = allowedBankIds
+      ? new Set([...allowedBankIds].filter((id) => verifiedIds.has(id)))
+      : verifiedIds;
     filter.verified = true;
     filter.expiryDate = { $gt: new Date() };
     filter.unitsAvailable = { $gt: 0 };
     filter.stockStatus = { $in: ['available', 'low_stock'] };
+  }
+
+  if (allowedBankIds !== null) {
+    if (allowedBankIds.size === 0) {
+      return res.status(200).json({
+        success: true,
+        data: { inventory: [], pagination: buildPaginationMeta(0, page, limit) },
+      });
+    }
+    filter.bloodBankId = { $in: [...allowedBankIds] };
   }
 
   const [inventory, total] = await Promise.all([
@@ -144,6 +156,14 @@ export const listInventoryTransactions = asyncHandler(async (req, res) => {
   const filter = {};
   if (req.query.bloodBankId) filter.bloodBankId = req.query.bloodBankId;
   if (req.query.transactionType) filter.transactionType = req.query.transactionType;
+
+  if (req.user.role === 'hospital') {
+    const hospital = await Hospital.findOne({ userId: req.user._id }).lean();
+    if (!hospital || hospital.verificationStatus !== 'verified' || !hospital.linkedBloodBankId) {
+      throw new ApiError(403, 'Verified hospital linked to a blood bank is required');
+    }
+    filter.bloodBankId = hospital.linkedBloodBankId;
+  }
 
   const [transactions, total] = await Promise.all([
     InventoryTransaction.find(filter)

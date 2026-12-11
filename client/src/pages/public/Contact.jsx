@@ -58,7 +58,7 @@ export default function Contact() {
                 <Phone className="h-5 w-5 text-[#D62828]" />
                 <div>
                   <p className="text-xs font-semibold text-slate-500">Emergency Coordination</p>
-                  <p className="text-sm font-bold text-[#14213D]">+91 9741019351-Bloodweb</p>
+                  <p className="text-sm font-bold text-[#14213D]">+91 9741019351</p>
                 </div>
               </div>
               <div className="card flex items-center gap-3 p-4">

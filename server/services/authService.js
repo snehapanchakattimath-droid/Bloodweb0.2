@@ -5,6 +5,7 @@ import { Hospital } from '../models/Hospital.js';
 import { PatientProfile } from '../models/PatientProfile.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
+import { getCityFallbackCoordinates, isValidCoordinates } from '../utils/geo.js';
 import { signToken } from '../utils/jwt.js';
 import { createBulkNotifications, createNotification } from './notificationService.js';
 
@@ -39,6 +40,10 @@ export async function registerUser(data, uploadedFilePath = null) {
   });
 
   if (data.role === 'donor') {
+    const hasCoords =
+      data.lat !== undefined &&
+      data.lng !== undefined &&
+      isValidCoordinates(Number(data.lat), Number(data.lng));
     await DonorProfile.create({
       userId: user._id,
       age: data.age,
@@ -46,6 +51,12 @@ export async function registerUser(data, uploadedFilePath = null) {
       gender: data.gender,
       bloodGroup: data.bloodGroup,
       city: data.city,
+      location: {
+        type: 'Point',
+        coordinates: hasCoords
+          ? [Number(data.lng), Number(data.lat)]
+          : getCityFallbackCoordinates(data.city),
+      },
       address: data.address,
       availabilityStatus: 'available',
       medicalEligibility: {

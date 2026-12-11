@@ -40,8 +40,11 @@ export default function Login() {
     setError('');
     try {
       const user = await login(values);
-      const from = location.state?.from?.pathname;
-      navigate(from || ROLE_DASHBOARD_PATHS[user.role] || '/', { replace: true });
+      const fromPath = location.state?.from?.pathname;
+      const roleHome = ROLE_DASHBOARD_PATHS[user.role] || '/';
+      const isDifferentRoleDashboard =
+        fromPath?.startsWith('/dashboard/') && !fromPath.startsWith(roleHome);
+      navigate(fromPath && !isDifferentRoleDashboard ? fromPath : roleHome, { replace: true });
     } catch (err) {
       setError(getApiErrorMessage(err, 'Invalid email or password.'));
     }

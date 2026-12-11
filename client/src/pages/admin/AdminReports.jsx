@@ -19,17 +19,21 @@ import { BLOOD_GROUPS } from '../../utils/constants';
 export default function AdminReports() {
   const [reports, setReports] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [city, setCity] = useState('');
   const [bloodGroup, setBloodGroup] = useState('');
 
   const loadReports = async () => {
     setLoading(true);
+    setError('');
     try {
       const data = await adminService.getReports({
         ...(city ? { city } : {}),
         ...(bloodGroup ? { bloodGroup } : {}),
       });
       setReports(data);
+    } catch {
+      setError('Unable to generate live reports.');
     } finally {
       setLoading(false);
     }
@@ -41,6 +45,7 @@ export default function AdminReports() {
   }, [bloodGroup]);
 
   if (loading) return <LoadingSpinner label="Generating live reports..." />;
+  if (error) return <div className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{error}</div>;
 
   return (
     <div className="space-y-6">

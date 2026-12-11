@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import { BLOOD_GROUPS } from '../utils/bloodCompatibility.js';
 
+const booleanFromForm = z.preprocess((val) => {
+  if (typeof val === 'string') {
+    const normalized = val.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') return true;
+    if (normalized === 'false' || normalized === '0' || normalized === '') return false;
+  }
+  return val;
+}, z.boolean());
+
 export const registerSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(100),
@@ -21,8 +30,8 @@ export const registerSchema = z
     age: z.coerce.number().int().min(18, 'Donors must be at least 18 years old').max(65).optional(),
     dateOfBirth: z.string().optional(),
     address: z.string().trim().max(250).optional(),
-    consentToShareContact: z.boolean().optional(),
-    disclaimerAccepted: z.boolean().optional(),
+    consentToShareContact: booleanFromForm.optional(),
+    disclaimerAccepted: booleanFromForm.optional(),
 
     // Optional hospital fields
     hospitalName: z.string().trim().min(2).max(150).optional(),

@@ -61,6 +61,10 @@ import HospitalOverview from '../pages/hospital/HospitalOverview';
 import HospitalProfileStaff from '../pages/hospital/HospitalProfileStaff';
 import HospitalRequests from '../pages/hospital/HospitalRequests';
 
+// Tracking Page
+import TrackRequestPage from '../pages/tracking/TrackRequestPage';
+import NotificationsPage from '../pages/NotificationsPage';
+
 // Admin Pages
 import AdminBloodBanks from '../pages/admin/AdminBloodBanks';
 import AdminDonors from '../pages/admin/AdminDonors';
@@ -205,6 +209,26 @@ export function AppRoutes() {
         <Route path="notifications" element={<NotificationsPanel />} />
         <Route path="settings" element={<AdminSettings />} />
       </Route>
+
+      {/* Live Donor Tracking */}
+      <Route
+        path="/track/:requestId"
+        element={
+          <ProtectedRoute allowedRoles={['patient', 'hospital', 'donor']}>
+            <TrackRequestPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Full Notifications Page */}
+      <Route
+        path="/notifications"
+        element={
+          <ProtectedRoute allowedRoles={['donor', 'patient', 'hospital', 'admin']}>
+            <NotificationsPage />
+          </ProtectedRoute>
+        }
+      />
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

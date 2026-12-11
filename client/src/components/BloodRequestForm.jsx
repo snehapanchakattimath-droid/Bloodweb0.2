@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { AlertCircle, CheckCircle2, FileUp, Siren } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileUp, MapPin, Siren } from 'lucide-react';
 import { requestService } from '../services';
 import { BLOOD_COMPONENTS, BLOOD_GROUPS, URGENCY_LEVELS } from '../utils/constants';
 import { getApiErrorMessage } from '../utils/formatters';
@@ -14,7 +15,10 @@ const schema = z.object({
   requiredUnits: z.coerce.number().int().min(1).max(50),
   hospitalName: z.string().trim().min(2, 'Hospital name is required'),
   city: z.string().trim().min(2, 'City is required'),
+  hospitalLat: z.union([z.coerce.number().min(-90).max(90), z.literal('')]).optional(),
+  hospitalLng: z.union([z.coerce.number().min(-180).max(180), z.literal('')]).optional(),
   requiredDate: z.string().min(1, 'Required date is needed'),
+  neededByTime: z.string().optional(),
   urgencyLevel: z.enum(URGENCY_LEVELS),
   contactPhone: z.string().trim().min(7, 'Contact phone is required'),
   contactEmail: z.string().trim().email('Invalid email').optional().or(z.literal('')),
@@ -34,6 +38,7 @@ export function BloodRequestForm({
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(schema),
@@ -44,14 +49,31 @@ export function BloodRequestForm({
       requiredUnits: defaultValues.requiredUnits || 1,
       hospitalName: defaultValues.hospitalName || '',
       city: defaultValues.city || '',
+      hospitalLat: defaultValues.hospitalLat ?? '',
+      hospitalLng: defaultValues.hospitalLng ?? '',
       requiredDate:
         defaultValues.requiredDate || new Date().toISOString().slice(0, 10),
+      neededByTime: defaultValues.neededByTime || '18:00',
       urgencyLevel: defaultValues.urgencyLevel || (isEmergencyDefault ? 'Critical' : 'Normal'),
       contactPhone: defaultValues.contactPhone || '',
       contactEmail: defaultValues.contactEmail || '',
       additionalNotes: '',
     },
   });
+
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setValue('hospitalLat', Number(pos.coords.latitude.toFixed(6)));
+        setValue('hospitalLng', Number(pos.coords.longitude.toFixed(6)));
+      },
+      () => {
+        // Ignore denied/unavailable browser location
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
 
   const onSubmit = async (values) => {
     setServerError('');
@@ -92,9 +114,19 @@ export function BloodRequestForm({
 
       {successInfo && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-          <div className="flex items-center gap-2 font-bold">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            <span>Request Submitted: {successInfo.bloodRequest?.requestCode}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              <span>Request Submitted: {successInfo.bloodRequest?.requestCode}</span>
+            </div>
+            {successInfo.bloodRequest?._id && (
+              <Link
+                to={`/track/${successInfo.bloodRequest._id}`}
+                className="text-xs font-bold text-[#D62828] hover:underline"
+              >
+                Open Live Tracking →
+              </Link>
+            )}
           </div>
           <p className="mt-1 text-xs">
             Matched verified blood banks: {successInfo.matchedInventoryCount} | Matching donors
@@ -157,11 +189,47 @@ export function BloodRequestForm({
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold text-slate-700">Required Date *</label>
+          <label className="mb-1 block text-xs font-semibold text-slate-700">Needed-By Date *</label>
           <input type="date" {...register('requiredDate')} className="input-field" />
           {errors.requiredDate && (
             <p className="mt-1 text-xs text-red-600">{errors.requiredDate.message}</p>
           )}
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-slate-700">Needed-By Time</label>
+          <input type="time" {...register('neededByTime')} className="input-field" />
+        </div>
+
+        <div className="md:col-span-2">
+          <div className="mb-1 flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-700">
+              Hospital Location Coordinates (Optional Lat / Lng for Nearest Donor Matching)
+            </label>
+            <button
+              type="button"
+              onClick={handleUseCurrentLocation}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#D62828] hover:underline"
+            >
+              <MapPin className="h-3.5 w-3.5" /> Use current GPS
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              type="number"
+              step="any"
+              {...register('hospitalLat')}
+              className="input-field"
+              placeholder="Latitude (e.g. 30.2672)"
+            />
+            <input
+              type="number"
+              step="any"
+              {...register('hospitalLng')}
+              className="input-field"
+              placeholder="Longitude (e.g. -97.7431)"
+            />
+          </div>
         </div>
 
         <div>
@@ -186,6 +254,9 @@ export function BloodRequestForm({
         <div>
           <label className="mb-1 block text-xs font-semibold text-slate-700">Contact Email</label>
           <input {...register('contactEmail')} className="input-field" placeholder="Optional email" />
+          {errors.contactEmail && (
+            <p className="mt-1 text-xs text-red-600">{errors.contactEmail.message}</p>
+          )}
         </div>
       </div>
 
@@ -213,6 +284,9 @@ export function BloodRequestForm({
           className="input-field"
           placeholder="Ward number, clinical notes, or special component instructions..."
         />
+        {errors.additionalNotes && (
+          <p className="mt-1 text-xs text-red-600">{errors.additionalNotes.message}</p>
+        )}
       </div>
 
       <div className="flex justify-end">

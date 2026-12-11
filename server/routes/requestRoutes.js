@@ -3,14 +3,20 @@ import { uploadDocument } from '../config/multer.js';
 import {
   createRequest,
   getRequestById,
+  getRequestSmsLogs,
   listRequests,
   patchCancelRequest,
   patchRequestStatus,
+  postRequestSms,
 } from '../controllers/requestController.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { authorizeRoles } from '../middleware/roleMiddleware.js';
 import { validate } from '../middleware/validateMiddleware.js';
-import { createRequestSchema, updateRequestStatusSchema } from '../validators/requestValidator.js';
+import {
+  createRequestSchema,
+  sendRequestSmsSchema,
+  updateRequestStatusSchema,
+} from '../validators/requestValidator.js';
 
 const router = express.Router();
 
@@ -32,5 +38,12 @@ router.patch(
   patchRequestStatus
 );
 router.patch('/:id/cancel', authorizeRoles('patient', 'hospital', 'admin'), patchCancelRequest);
+router.post(
+  '/:id/send-sms',
+  authorizeRoles('admin', 'hospital'),
+  validate(sendRequestSmsSchema),
+  postRequestSms
+);
+router.get('/:id/sms-logs', authorizeRoles('admin', 'hospital'), getRequestSmsLogs);
 
 export default router;

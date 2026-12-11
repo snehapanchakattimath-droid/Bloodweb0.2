@@ -10,17 +10,21 @@ export default function HospitalHistory() {
   const [requests, setRequests] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     setLoading(true);
+    setError('');
     requestService
       .list({ limit: 50, ...(statusFilter ? { status: statusFilter } : {}) })
       .then((res) => setRequests(res.requests || []))
+      .catch(() => setError('Unable to load hospital request history.'))
       .finally(() => setLoading(false));
   }, [statusFilter]);
 
   return (
     <div className="space-y-5">
+      {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-[#14213D]">Hospital Request History</h2>

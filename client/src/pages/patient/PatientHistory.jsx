@@ -10,15 +10,19 @@ export default function PatientHistory() {
   const [requests, setRequests] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const loadHistory = async (status = '') => {
     setLoading(true);
+    setError('');
     try {
       const data = await requestService.list({
         limit: 50,
         ...(status ? { status } : {}),
       });
       setRequests(data.requests || []);
+    } catch {
+      setError('Unable to load request history.');
     } finally {
       setLoading(false);
     }
@@ -30,6 +34,7 @@ export default function PatientHistory() {
 
   return (
     <div className="space-y-5">
+      {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-[#14213D]">Request History</h2>

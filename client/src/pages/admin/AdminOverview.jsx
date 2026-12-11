@@ -29,15 +29,18 @@ import { formatDate } from '../../utils/formatters';
 export default function AdminOverview() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     adminService
       .getDashboard()
       .then(setData)
+      .catch(() => setError('Unable to load admin analytics.'))
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <LoadingSpinner label="Loading admin analytics..." />;
+  if (error) return <div className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{error}</div>;
 
   const kpis = data?.kpis || {};
 

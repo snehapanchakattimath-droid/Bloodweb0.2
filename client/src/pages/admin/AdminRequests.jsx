@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BloodGroupBadge, PriorityBadge, StatusBadge } from '../../components/Badges';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
+import { RequestSmsPanel } from '../../components/RequestSmsPanel';
 import { requestService } from '../../services';
 import { REQUEST_STATUSES } from '../../utils/constants';
 import { formatDate, getApiErrorMessage } from '../../utils/formatters';
@@ -167,6 +168,8 @@ export default function AdminRequests() {
                   </div>
                 )}
               </div>
+
+              <RequestSmsPanel request={r} />
             </div>
           ))}
         </div>

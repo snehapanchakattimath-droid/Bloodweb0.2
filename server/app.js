@@ -22,6 +22,7 @@ import notificationRoutes from './routes/notificationRoutes.js';
 import patientRoutes from './routes/patientRoutes.js';
 import publicRoutes from './routes/publicRoutes.js';
 import requestRoutes from './routes/requestRoutes.js';
+import trackingRoutes from './routes/trackingRoutes.js';
 
 const app = express();
 
@@ -74,6 +75,7 @@ app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/blood-banks', bloodBankRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/requests', requestRoutes);
+app.use('/api/track', trackingRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 

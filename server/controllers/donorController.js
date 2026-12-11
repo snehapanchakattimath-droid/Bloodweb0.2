@@ -1,8 +1,11 @@
 import { BloodRequest } from '../models/BloodRequest.js';
 import { Donation } from '../models/Donation.js';
 import { DonorProfile } from '../models/DonorProfile.js';
+import { Notification } from '../models/Notification.js';
+import { TrackingSession } from '../models/TrackingSession.js';
 import { User } from '../models/User.js';
 import { createNotification } from '../services/notificationService.js';
+import { startOrUpdateSessionOnDonorAccept } from '../services/trackingService.js';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { buildPaginationMeta, parsePagination } from '../utils/pagination.js';
@@ -99,7 +102,7 @@ export const getDonorById = asyncHandler(async (req, res) => {
     'userId',
     'fullName email phone city status'
   );
-  if (!donor) {
+  if (!donor || !donor.userId || (donor.userId.status === 'suspended' && req.user?.role !== 'admin')) {
     throw new ApiError(404, 'Donor profile not found');
   }
 
@@ -203,18 +206,32 @@ export const getDonorIncomingRequests = asyncHandler(async (req, res) => {
     'donorResponses.donorUserId': req.user._id,
   })
     .select(
-      'requestCode bloodGroup componentType requiredUnits hospitalName city requiredDate urgencyLevel isEmergency status donorResponses createdAt'
+      'requestCode requesterRole patientName bloodGroup componentType requiredUnits hospitalName city requiredDate urgencyLevel isEmergency status donorResponses createdAt'
     )
     .sort({ createdAt: -1 })
     .lean();
+
+  const reqIds = requests.map((r) => r._id);
+  const trackingSessions = reqIds.length
+    ? await TrackingSession.find({
+        request_id: { $in: reqIds },
+        donor_id: req.user._id,
+      })
+        .select('request_id status sharing last_update_at eta_minutes distance_meters')
+        .lean()
+    : [];
+  const trackingMap = new Map(trackingSessions.map((ts) => [String(ts.request_id), ts]));
 
   const formatted = requests.map((r) => {
     const myResponse = r.donorResponses.find(
       (dr) => String(dr.donorUserId) === String(req.user._id)
     );
+    const tracking = trackingMap.get(String(r._id));
     return {
       _id: r._id,
       requestCode: r.requestCode,
+      requesterRole: r.requesterRole,
+      patientFirstName: String(r.patientName || '').trim().split(/\s+/)[0] || 'Patient',
       bloodGroup: r.bloodGroup,
       componentType: r.componentType,
       requiredUnits: r.requiredUnits,
@@ -227,6 +244,15 @@ export const getDonorIncomingRequests = asyncHandler(async (req, res) => {
       myResponse: myResponse?.status || 'notified',
       respondedAt: myResponse?.respondedAt || null,
       createdAt: r.createdAt,
+      trackingSession: tracking
+        ? {
+            status: tracking.status,
+            sharing: Boolean(tracking.sharing),
+            last_update_at: tracking.last_update_at || null,
+            eta_minutes: tracking.eta_minutes ?? null,
+            distance_meters: tracking.distance_meters ?? null,
+          }
+        : null,
     };
   });
 
@@ -261,22 +287,63 @@ export const respondToBloodRequest = asyncHandler(async (req, res) => {
 
   await bloodRequest.save();
 
+  await Notification.updateMany(
+    {
+      $or: [{ recipientUserId: req.user._id }, { user_id: req.user._id }],
+      $and: [{ $or: [{ relatedId: bloodRequest._id }, { request_id: bloodRequest._id }] }],
+      type: { $in: ['NEW_REQUEST', 'matching_request'] },
+      action_status: 'pending',
+    },
+    {
+      $set: {
+        action_status: req.body.response,
+        isRead: true,
+        is_read: true,
+        readAt: new Date(),
+      },
+    }
+  );
+
+  const isAccepted = req.body.response === 'accepted';
+  const donorFirstName = String(req.user.fullName || 'Donor').trim().split(/\s+/)[0];
+
+  let trackingSession = null;
+  if (isAccepted) {
+    trackingSession = await startOrUpdateSessionOnDonorAccept({
+      bloodRequest,
+      donorUser: req.user,
+      shareContactWithRequester: entry.shareContactWithRequester,
+      shareLocation: Boolean(req.body.shareLocation),
+      locationPermissionStatus: req.body.locationPermissionStatus,
+    });
+  }
+
+  const contactSnippet =
+    isAccepted && entry.shareContactWithRequester
+      ? ` Donor contact: ${donorFirstName}${req.user.phone ? ` (${req.user.phone})` : ''}.`
+      : isAccepted
+        ? ` Please coordinate screening through ${bloodRequest.hospitalName}.`
+        : '';
+
   await createNotification({
     recipientUserId: bloodRequest.requesterUserId,
     type: 'donor_response',
     title: `Donor ${req.body.response} request ${bloodRequest.requestCode}`,
-    message:
-      req.body.response === 'accepted'
-        ? `A compatible donor has accepted to help with request ${bloodRequest.requestCode}. Please coordinate screening through ${bloodRequest.hospitalName}.`
-        : `A matched donor declined request ${bloodRequest.requestCode}.`,
+    message: isAccepted
+      ? `A compatible donor (${donorFirstName}) has accepted to help with request ${bloodRequest.requestCode}.${contactSnippet}`
+      : `A matched donor declined request ${bloodRequest.requestCode}.`,
     relatedModel: 'BloodRequest',
     relatedId: bloodRequest._id,
-    priority: req.body.response === 'accepted' ? 'high' : 'low',
+    priority: isAccepted ? 'high' : 'low',
+    queueSms: isAccepted,
+    smsPhone: isAccepted ? bloodRequest.contactPhone : '',
+    recipientRole: bloodRequest.requesterRole || 'patient',
+    sentByUserId: req.user._id,
   });
 
   res.status(200).json({
     success: true,
     message: `Request ${req.body.response} successfully.`,
-    data: { response: entry },
+    data: { response: entry, trackingSession },
   });
 });

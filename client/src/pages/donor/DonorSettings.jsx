@@ -19,6 +19,7 @@ export default function DonorSettings() {
     donorService
       .getMyProfile()
       .then(({ donor }) => {
+        if (!donor) return;
         setSettings({
           availabilityStatus: donor.availabilityStatus || 'available',
           consentToShareContact: Boolean(donor.privacySettings?.consentToShareContact),

@@ -1,8 +1,10 @@
 import { BloodRequest } from '../models/BloodRequest.js';
 import { Hospital } from '../models/Hospital.js';
+import { SmsLog } from '../models/SmsLog.js';
 import {
   cancelBloodRequest,
   createBloodRequest,
+  sendRequestSmsAlert,
   updateBloodRequestStatus,
 } from '../services/requestService.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -166,5 +168,54 @@ export const patchCancelRequest = asyncHandler(async (req, res) => {
     success: true,
     message: 'Blood request cancelled.',
     data: { request: updated },
+  });
+});
+
+export const postRequestSms = asyncHandler(async (req, res) => {
+  const result = await sendRequestSmsAlert({
+    requestId: req.params.id,
+    user: req.user,
+    target: req.body.target,
+    customMessage: req.body.message,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: `SMS & notification alert dispatched to ${result.sentCount} recipient(s).`,
+    data: result,
+  });
+});
+
+export const getRequestSmsLogs = asyncHandler(async (req, res) => {
+  const bloodRequest = await BloodRequest.findById(req.params.id).lean();
+  if (!bloodRequest) {
+    throw new ApiError(404, 'Blood request not found');
+  }
+
+  let authorized = req.user.role === 'admin';
+  if (req.user.role === 'hospital') {
+    const hospital = await Hospital.findOne({ userId: req.user._id }).lean();
+    const isOwn = bloodRequest.hospitalId && String(bloodRequest.hospitalId) === String(hospital?._id);
+    const isRequester = String(bloodRequest.requesterUserId) === String(req.user._id);
+    const linkedBank = hospital?.linkedBloodBankId;
+    const isMatchedBank =
+      linkedBank &&
+      (String(bloodRequest.assignedBloodBankId) === String(linkedBank) ||
+        (bloodRequest.matchedBloodBankIds || []).some((id) => String(id) === String(linkedBank)));
+    if (isOwn || isRequester || isMatchedBank) authorized = true;
+  }
+
+  if (!authorized) {
+    throw new ApiError(403, 'You are not authorized to view SMS logs for this request');
+  }
+
+  const smsLogs = await SmsLog.find({ relatedRequestId: req.params.id })
+    .sort({ createdAt: -1 })
+    .limit(30)
+    .lean();
+
+  res.status(200).json({
+    success: true,
+    data: { smsLogs },
   });
 });

@@ -34,6 +34,17 @@ const donorProfileSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    location: {
+      type: {
+        type: String,
+        enum: ['Point'],
+        default: 'Point',
+      },
+      coordinates: {
+        type: [Number],
+        default: undefined,
+      },
+    },
     address: {
       type: String,
       trim: true,
@@ -97,6 +108,7 @@ const donorProfileSchema = new mongoose.Schema(
 );
 
 donorProfileSchema.index({ bloodGroup: 1, city: 1, availabilityStatus: 1 });
+donorProfileSchema.index({ location: '2dsphere' }, { sparse: true });
 
 donorProfileSchema.virtual('computedAge').get(function computedAge() {
   if (this.dateOfBirth) {

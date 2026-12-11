@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Navigation } from 'lucide-react';
 import { BloodGroupBadge, PriorityBadge, StatusBadge } from '../../components/Badges';
 import { EmptyState } from '../../components/EmptyState';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
+import { RequestSmsPanel } from '../../components/RequestSmsPanel';
 import { requestService } from '../../services';
 import { formatDate, getApiErrorMessage } from '../../utils/formatters';
 
@@ -84,6 +87,9 @@ export default function HospitalRequests() {
               </div>
 
               <div className="flex flex-wrap gap-2">
+                <Link to={`/track/${r._id}`} className="btn-primary py-1.5 px-3 text-xs">
+                  <Navigation className="h-3.5 w-3.5" /> Track Live
+                </Link>
                 {r.status === 'Pending' && (
                   <button
                     type="button"
@@ -105,6 +111,8 @@ export default function HospitalRequests() {
                   </button>
                 )}
               </div>
+
+              <RequestSmsPanel request={r} />
             </div>
           ))}
         </div>

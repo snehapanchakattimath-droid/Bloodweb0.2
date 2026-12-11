@@ -33,7 +33,8 @@ export default function HospitalProfileStaff() {
     setLoading(true);
     try {
       const res = await hospitalService.getProfile();
-      const h = res.hospital;
+      const h = res?.hospital;
+      if (!h) return;
       setHospital(h);
       setForm({
         hospitalName: h.hospitalName || '',

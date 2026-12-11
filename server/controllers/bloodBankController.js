@@ -117,9 +117,29 @@ export const createBloodBank = asyncHandler(async (req, res) => {
 });
 
 export const updateBloodBank = asyncHandler(async (req, res) => {
+  const allowedFields = [
+    'name',
+    'code',
+    'city',
+    'state',
+    'address',
+    'phone',
+    'email',
+    'operatingHours',
+    'isActive',
+    'isVerified',
+    'hospitalId',
+  ];
+  const updates = {};
+  for (const field of allowedFields) {
+    if (req.body[field] !== undefined) {
+      updates[field] = field === 'hospitalId' && req.body[field] === '' ? null : req.body[field];
+    }
+  }
+
   const bank = await BloodBank.findByIdAndUpdate(
     req.params.id,
-    { $set: req.body },
+    { $set: updates },
     { new: true, runValidators: true }
   );
   if (!bank) throw new ApiError(404, 'Blood bank not found');

@@ -15,29 +15,9 @@ import {
   Users,
 } from 'lucide-react';
 import { BloodGroupBadge } from '../../components/Badges';
+import heroAmbulanceImg from '../../assets/hero-blood-ambulance.jpg';
 import { bloodBankService, publicService } from '../../services';
 import { BLOOD_COMPONENTS, BLOOD_GROUPS } from '../../utils/constants';
-
-const DEMO_TESTIMONIALS = [
-  {
-    quote:
-      'Bloodweb helped our transfusion desk locate verified O- packed red blood cells within minutes during a midnight trauma emergency.',
-    author: 'Dr. Elena R. (Demo Content)',
-    role: 'Transfusion Coordinator, Demo Regional Hospital',
-  },
-  {
-    quote:
-      'I receive instant notifications whenever my blood group is needed in my city, and my contact details stay private until I choose to respond.',
-    author: 'Jordan M. (Demo Content)',
-    role: 'Verified Blood Donor',
-  },
-  {
-    quote:
-      'Knowing exactly which blood banks have verified, non-expired stock saved our family hours of anxious phone calls.',
-    author: 'Alex R. (Demo Content)',
-    role: 'Patient Family Member',
-  },
-];
 
 const HOME_FAQS = [
   {
@@ -86,8 +66,16 @@ export default function Home() {
     <div>
       {/* 1. Hero Section */}
       <section className="relative overflow-hidden bg-[#14213D] text-white">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <img
+            src={heroAmbulanceImg}
+            alt="Blood donation ambulance background"
+            className="h-full w-full scale-110 object-cover object-[70%_55%] opacity-40 md:-translate-x-[15%]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#14213D]/85 via-[#14213D]/60 to-[#14213D]/80" />
+        </div>
         <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-[#D62828]/20 blur-3xl" />
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <div className="relative z-10 mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid items-center gap-12 lg:grid-cols-12">
             <div className="lg:col-span-7">
               <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-red-200">
@@ -96,7 +84,7 @@ export default function Home() {
               </div>
 
               <h1 className="mt-5 font-display text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
-                The link that <span className="text-[#D62828]">Save&apos;s The life.</span>
+                The link that <span className="text-[#D62828]">Saves a Life.</span>
               </h1>
 
               <p className="mt-5 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
@@ -128,31 +116,33 @@ export default function Home() {
             <div className="lg:col-span-5">
               <form
                 onSubmit={handleFindBlood}
-                className="rounded-2xl border border-white/10 bg-white p-6 text-slate-900 shadow-elevated"
+                className="rounded-2xl border border-white/20 bg-white/10 p-6 text-white shadow-elevated backdrop-blur-md"
               >
-                <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
-                  <div className="rounded-lg bg-[#D62828]/10 p-2 text-[#D62828]">
+                <div className="flex items-center gap-2.5 border-b border-white/15 pb-4">
+                  <div className="rounded-lg bg-[#D62828]/25 p-2 text-red-200">
                     <Search className="h-5 w-5" />
                   </div>
                   <div>
-                    <h2 className="text-base font-bold text-[#14213D]">Smart Blood Finder</h2>
-                    <p className="text-xs text-slate-500">Search verified, non-expired stock</p>
+                    <h2 className="text-base font-bold text-white">Smart Blood Finder</h2>
+                    <p className="text-xs text-slate-200">Search verified, non-expired stock</p>
                   </div>
                 </div>
 
                 <div className="mt-4 space-y-4">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label className="mb-1 block text-xs font-semibold text-slate-200">
                       Blood Group
                     </label>
                     <select
                       value={search.bloodGroup}
                       onChange={(e) => setSearch({ ...search, bloodGroup: e.target.value })}
-                      className="input-field"
+                      className="w-full rounded-lg border border-white/25 bg-white/10 px-3.5 py-2.5 text-sm text-white backdrop-blur-sm transition-colors focus:border-[#D62828] focus:outline-none focus:ring-2 focus:ring-[#D62828]/30"
                     >
-                      <option value="">Any Blood Group</option>
+                      <option value="" className="bg-white text-slate-900">
+                        Any Blood Group
+                      </option>
                       {BLOOD_GROUPS.map((bg) => (
-                        <option key={bg} value={bg}>
+                        <option key={bg} value={bg} className="bg-white text-slate-900">
                           {bg}
                         </option>
                       ))}
@@ -160,17 +150,19 @@ export default function Home() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label className="mb-1 block text-xs font-semibold text-slate-200">
                       Blood Component
                     </label>
                     <select
                       value={search.componentType}
                       onChange={(e) => setSearch({ ...search, componentType: e.target.value })}
-                      className="input-field"
+                      className="w-full rounded-lg border border-white/25 bg-white/10 px-3.5 py-2.5 text-sm text-white backdrop-blur-sm transition-colors focus:border-[#D62828] focus:outline-none focus:ring-2 focus:ring-[#D62828]/30"
                     >
-                      <option value="">All Components</option>
+                      <option value="" className="bg-white text-slate-900">
+                        All Components
+                      </option>
                       {BLOOD_COMPONENTS.map((comp) => (
-                        <option key={comp} value={comp}>
+                        <option key={comp} value={comp} className="bg-white text-slate-900">
                           {comp}
                         </option>
                       ))}
@@ -178,7 +170,7 @@ export default function Home() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    <label className="mb-1 block text-xs font-semibold text-slate-200">
                       City / Location
                     </label>
                     <input
@@ -186,7 +178,7 @@ export default function Home() {
                       placeholder="Enter city (e.g. Austin)"
                       value={search.city}
                       onChange={(e) => setSearch({ ...search, city: e.target.value })}
-                      className="input-field"
+                      className="w-full rounded-lg border border-white/25 bg-white/10 px-3.5 py-2.5 text-sm text-white placeholder-slate-300 backdrop-blur-sm transition-colors focus:border-[#D62828] focus:outline-none focus:ring-2 focus:ring-[#D62828]/30"
                     />
                   </div>
 
@@ -413,37 +405,6 @@ export default function Home() {
             >
               Create Emergency Request <ArrowRight className="h-4 w-4" />
             </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* 8. Demo Testimonials */}
-      <section className="bg-slate-50 py-16">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[#D62828]">
-                Demo Showcase
-              </span>
-              <h2 className="mt-1 font-display text-2xl font-extrabold text-[#14213D]">
-                Community Stories (Demo Content)
-              </h2>
-            </div>
-            <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">
-              Illustrative Demo Testimonials
-            </span>
-          </div>
-
-          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-            {DEMO_TESTIMONIALS.map((t) => (
-              <div key={t.author} className="card p-6">
-                <p className="text-sm italic leading-relaxed text-slate-700">&ldquo;{t.quote}&rdquo;</p>
-                <div className="mt-4 border-t border-slate-100 pt-3">
-                  <p className="text-sm font-bold text-[#14213D]">{t.author}</p>
-                  <p className="text-xs text-slate-500">{t.role}</p>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </section>

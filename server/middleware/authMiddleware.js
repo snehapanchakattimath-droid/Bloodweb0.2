@@ -5,13 +5,25 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { verifyToken } from '../utils/jwt.js';
 
 function extractToken(req) {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
+  }
+
+  // EventSource cannot set custom headers, so allow explicit token query param on SSE stream
+  if (req.originalUrl?.startsWith('/api/notifications/stream') && req.query?.token) {
+    return String(req.query.token).trim();
+  }
+
+  // Per-tab SPA requests opt into strict session isolation and never inherit shared cookies
+  if (String(req.headers['x-auth-mode'] || '').toLowerCase() === 'session') {
+    return null;
+  }
+
   const cookieToken = req.cookies?.[env.cookieName];
   if (cookieToken) return cookieToken;
 
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    return authHeader.slice(7).trim();
-  }
   return null;
 }
 
@@ -31,6 +43,13 @@ export const protect = asyncHandler(async (req, res, next) => {
   const user = await User.findById(decoded.userId);
   if (!user) {
     throw new ApiError(401, 'User account no longer exists.');
+  }
+
+  if (
+    decoded.role &&
+    String(decoded.role).trim().toLowerCase() !== String(user.role).trim().toLowerCase()
+  ) {
+    throw new ApiError(401, 'Session role changed. Please log in again.');
   }
 
   if (user.status === 'suspended') {

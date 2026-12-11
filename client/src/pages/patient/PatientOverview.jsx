@@ -12,15 +12,18 @@ export default function PatientOverview() {
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     patientService
       .getOverview()
       .then(setData)
+      .catch(() => setError('Unable to load patient dashboard.'))
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <LoadingSpinner label="Loading patient dashboard..." />;
+  if (error) return <div className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{error}</div>;
 
   const stats = data?.stats || {};
 
