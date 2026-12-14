@@ -11,7 +11,7 @@ import { uploadsDir } from './config/multer.js';
 import { protect } from './middleware/authMiddleware.js';
 import { authorizeRoles } from './middleware/roleMiddleware.js';
 import { errorHandler, notFoundHandler } from './middleware/errorMiddleware.js';
-
+import { connectDB } from './config/db.js';
 import adminRoutes from './routes/adminRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import bloodBankRoutes from './routes/bloodBankRoutes.js';
@@ -33,6 +33,18 @@ app.use(cors(corsOptions));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
+let dbPromise;
+app.use('/api', async (req, res, next) => {
+  try {
+    dbPromise ??= connectDB();
+    await dbPromise;
+    next();
+  } catch (error) {
+    dbPromise = undefined;
+    console.error('DB connection failed:', error);
+    next(error);
+  }
+});
 
 if (env.nodeEnv !== 'test') {
   app.use(morgan(env.nodeEnv === 'development' ? 'dev' : 'combined'));
