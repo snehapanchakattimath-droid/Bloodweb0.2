@@ -280,6 +280,28 @@ export const respondToBloodRequest = asyncHandler(async (req, res) => {
     throw new ApiError(403, 'You were not matched to this blood request');
   }
 
+  const isAccepted = req.body.response === 'accepted';
+  const wasAlreadyAccepted = entry.status === 'accepted';
+  const donorFirstName = String(req.user.fullName || 'Donor').trim().split(/\s+/)[0];
+
+  let trackingSession = null;
+  let hadExistingSession = false;
+  if (isAccepted) {
+    hadExistingSession = Boolean(
+      await TrackingSession.exists({
+        request_id: bloodRequest._id,
+        donor_id: req.user._id,
+      })
+    );
+    trackingSession = await startOrUpdateSessionOnDonorAccept({
+      bloodRequest,
+      donorUser: req.user,
+      shareContactWithRequester: Boolean(req.body.shareContactWithRequester),
+      shareLocation: Boolean(req.body.shareLocation),
+      locationPermissionStatus: req.body.locationPermissionStatus,
+    });
+  }
+
   entry.status = req.body.response;
   entry.shareContactWithRequester = Boolean(req.body.shareContactWithRequester);
   entry.note = req.body.note;
@@ -304,20 +326,6 @@ export const respondToBloodRequest = asyncHandler(async (req, res) => {
     }
   );
 
-  const isAccepted = req.body.response === 'accepted';
-  const donorFirstName = String(req.user.fullName || 'Donor').trim().split(/\s+/)[0];
-
-  let trackingSession = null;
-  if (isAccepted) {
-    trackingSession = await startOrUpdateSessionOnDonorAccept({
-      bloodRequest,
-      donorUser: req.user,
-      shareContactWithRequester: entry.shareContactWithRequester,
-      shareLocation: Boolean(req.body.shareLocation),
-      locationPermissionStatus: req.body.locationPermissionStatus,
-    });
-  }
-
   const contactSnippet =
     isAccepted && entry.shareContactWithRequester
       ? ` Donor contact: ${donorFirstName}${req.user.phone ? ` (${req.user.phone})` : ''}.`
@@ -325,21 +333,23 @@ export const respondToBloodRequest = asyncHandler(async (req, res) => {
         ? ` Please coordinate screening through ${bloodRequest.hospitalName}.`
         : '';
 
-  await createNotification({
-    recipientUserId: bloodRequest.requesterUserId,
-    type: 'donor_response',
-    title: `Donor ${req.body.response} request ${bloodRequest.requestCode}`,
-    message: isAccepted
-      ? `A compatible donor (${donorFirstName}) has accepted to help with request ${bloodRequest.requestCode}.${contactSnippet}`
-      : `A matched donor declined request ${bloodRequest.requestCode}.`,
-    relatedModel: 'BloodRequest',
-    relatedId: bloodRequest._id,
-    priority: isAccepted ? 'high' : 'low',
-    queueSms: isAccepted,
-    smsPhone: isAccepted ? bloodRequest.contactPhone : '',
-    recipientRole: bloodRequest.requesterRole || 'patient',
-    sentByUserId: req.user._id,
-  });
+  if (!isAccepted || !wasAlreadyAccepted || !hadExistingSession) {
+    await createNotification({
+      recipientUserId: bloodRequest.requesterUserId,
+      type: 'donor_response',
+      title: `Donor ${req.body.response} request ${bloodRequest.requestCode}`,
+      message: isAccepted
+        ? `A compatible donor (${donorFirstName}) has accepted to help with request ${bloodRequest.requestCode}.${contactSnippet}`
+        : `A matched donor declined request ${bloodRequest.requestCode}.`,
+      relatedModel: 'BloodRequest',
+      relatedId: bloodRequest._id,
+      priority: isAccepted ? 'high' : 'low',
+      queueSms: isAccepted,
+      smsPhone: isAccepted ? bloodRequest.contactPhone : '',
+      recipientRole: bloodRequest.requesterRole || 'patient',
+      sentByUserId: req.user._id,
+    });
+  }
 
   res.status(200).json({
     success: true,

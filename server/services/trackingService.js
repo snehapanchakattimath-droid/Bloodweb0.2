@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { BloodRequest } from '../models/BloodRequest.js';
 import { DonorProfile } from '../models/DonorProfile.js';
 import { Hospital } from '../models/Hospital.js';
+import { Notification } from '../models/Notification.js';
 import { THREE_HOURS_MS, TrackingSession } from '../models/TrackingSession.js';
 import { TrackingAudit } from '../models/TrackingAudit.js';
 import { User } from '../models/User.js';
@@ -648,6 +649,17 @@ export async function updateTrackingSessionStatus({ id, user, nextStatus }) {
         changedAt: now,
       });
       await bloodRequest.save();
+    }
+
+    if (nextStatus === 'completed') {
+      await Notification.updateMany(
+        {
+          $or: [{ request_id: bloodRequest._id }, { relatedId: bloodRequest._id }],
+          type: { $in: ['NEW_REQUEST', 'matching_request'] },
+          action_status: 'pending',
+        },
+        { $set: { action_status: null } }
+      );
     }
   }
 

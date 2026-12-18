@@ -35,14 +35,24 @@ export default function DonorRequests() {
     fetchRequests(false);
   }, [fetchRequests]);
 
-  const latestMatchNotifId = notifications.find((n) =>
-    ['NEW_REQUEST', 'matching_request'].includes(n.type)
-  )?._id;
+  const latestRelevantNotifKey = notifications
+    .filter((n) =>
+      ['NEW_REQUEST', 'matching_request', 'REQUEST_FULFILLED', 'request_status'].includes(n.type)
+    )
+    .slice(0, 5)
+    .map((n) => `${n._id}:${n.action_status || ''}`)
+    .join('|');
   useEffect(() => {
-    if (latestMatchNotifId) {
+    if (latestRelevantNotifKey) {
       fetchRequests(true);
     }
-  }, [fetchRequests, latestMatchNotifId]);
+  }, [fetchRequests, latestRelevantNotifKey]);
+
+  useEffect(() => {
+    const handleFocus = () => fetchRequests(true);
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
+  }, [fetchRequests]);
 
   const handleDecline = async (requestId) => {
     setBusyId(requestId);
@@ -187,10 +197,12 @@ export default function DonorRequests() {
       ) : (
         <div className="space-y-4">
           {requests.map((r) => {
-            const canRespond =
-              r.myResponse === 'notified' &&
-              !['Fulfilled', 'Rejected', 'Cancelled'].includes(r.requestStatus);
+            const isClosedRequest = ['Fulfilled', 'Rejected', 'Cancelled'].includes(
+              r.requestStatus
+            );
+            const canRespond = r.myResponse === 'notified' && !isClosedRequest;
             const isAccepted = r.myResponse === 'accepted';
+            const canCompleteAccept = isAccepted && !r.trackingSession && !isClosedRequest;
             const trackStatus = r.trackingSession?.status;
             const isSharingThis =
               activeSharing?.requestId === r._id || Boolean(r.trackingSession?.sharing);
@@ -265,6 +277,16 @@ export default function DonorRequests() {
 
                   {isAccepted && (
                     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                      {canCompleteAccept && (
+                        <button
+                          type="button"
+                          disabled={busyId === r._id}
+                          onClick={() => setAcceptModalReq(r)}
+                          className="btn-primary py-1.5 px-3 text-xs"
+                        >
+                          <Check className="h-3.5 w-3.5" /> Complete Acceptance
+                        </button>
+                      )}
                       <Link
                         to={`/track/${r._id}`}
                         className="btn-outline py-1.5 px-3 text-xs"

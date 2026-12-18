@@ -6,6 +6,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import app from '../app.js';
 import { connectDB, disconnectDB } from '../config/db.js';
+import { BloodRequest } from '../models/BloodRequest.js';
 import { Notification } from '../models/Notification.js';
 import { TrackingAudit } from '../models/TrackingAudit.js';
 import { THREE_HOURS_MS, TrackingSession } from '../models/TrackingSession.js';
@@ -386,5 +387,77 @@ describe('Live Donor Tracking API, Socket.IO, Privacy & Expiry', () => {
       event: 'session_end',
     }).lean();
     expect(endAudit).toBeTruthy();
+  });
+
+  it('safely allows re-accepting when donor response was saved without a tracking session and avoids partial saves on failure', async () => {
+    const createRes = await request(app)
+      .post('/api/requests')
+      .set('Authorization', `Bearer ${patientToken}`)
+      .send({
+        patientName: 'Retry Accept Patient',
+        bloodGroup: 'O-',
+        componentType: 'Cryoprecipitate',
+        requiredUnits: 1,
+        hospitalName: 'Demo St. Jude Regional Hospital',
+        city: 'Austin',
+        requiredDate: new Date(Date.now() + 86400000).toISOString(),
+        urgencyLevel: 'Normal',
+        contactPhone: '+15550120',
+      });
+    expect(createRes.status).toBe(201);
+    const reqId = createRes.body.data.bloodRequest._id;
+
+    // Simulate legacy partial-failure state: donorResponses already saved as accepted, but no TrackingSession exists
+    const donorUser = await User.findOne({ email: 'donor@bloodweb.demo' }).lean();
+    await BloodRequest.updateOne(
+      { _id: reqId, 'donorResponses.donorUserId': donorUser._id },
+      { $set: { 'donorResponses.$.status': 'accepted', 'donorResponses.$.respondedAt': new Date() } }
+    );
+
+    const retryAccept = await request(app)
+      .post(`/api/donors/requests/${reqId}/respond`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({
+        response: 'accepted',
+        shareContactWithRequester: true,
+        shareLocation: false,
+      });
+    expect(retryAccept.status).toBe(200);
+    expect(retryAccept.body.data.trackingSession).toBeTruthy();
+
+    const session = await TrackingSession.findOne({ request_id: reqId, donor_id: donorUser._id }).lean();
+    expect(session).toBeTruthy();
+
+    // Re-accepting again when session already exists succeeds idempotently without duplicate donor_response notifications
+    const idempotentRetry = await request(app)
+      .post(`/api/donors/requests/${reqId}/respond`)
+      .set('Authorization', `Bearer ${donorToken}`)
+      .send({
+        response: 'accepted',
+        shareContactWithRequester: true,
+        shareLocation: false,
+      });
+    expect(idempotentRetry.status).toBe(200);
+
+    const donorRespNotifs = await Notification.countDocuments({
+      relatedId: reqId,
+      type: 'donor_response',
+    });
+    expect(donorRespNotifs).toBe(1);
+
+    // If another donor tries to accept while donor 1's tracking session is active -> 409 and donor 2 response stays 'notified'
+    const donor2User = await User.findOne({ email: 'donor2@bloodweb.demo' }).lean();
+    const hasDonor2 = await BloodRequest.exists({ _id: reqId, 'donorResponses.donorUserId': donor2User._id });
+    if (hasDonor2) {
+      const conflictAccept = await request(app)
+        .post(`/api/donors/requests/${reqId}/respond`)
+        .set('Authorization', `Bearer ${donor2Token}`)
+        .send({ response: 'accepted' });
+      expect(conflictAccept.status).toBe(409);
+
+      const updatedReq = await BloodRequest.findById(reqId).lean();
+      const d2Entry = updatedReq.donorResponses.find((d) => String(d.donorUserId) === String(donor2User._id));
+      expect(d2Entry.status).toBe('notified');
+    }
   });
 });

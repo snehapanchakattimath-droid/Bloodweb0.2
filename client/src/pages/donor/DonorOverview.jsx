@@ -36,16 +36,20 @@ export default function DonorOverview() {
     loadData();
   }, []);
 
-  const latestMatchNotifId = notifications.find((n) =>
-    ['NEW_REQUEST', 'matching_request'].includes(n.type)
-  )?._id;
+  const latestRelevantNotifKey = notifications
+    .filter((n) =>
+      ['NEW_REQUEST', 'matching_request', 'REQUEST_FULFILLED', 'request_status'].includes(n.type)
+    )
+    .slice(0, 5)
+    .map((n) => `${n._id}:${n.action_status || ''}`)
+    .join('|');
   useEffect(() => {
-    if (!latestMatchNotifId) return;
+    if (!latestRelevantNotifKey) return;
     donorService
       .getIncomingRequests()
       .then((reqRes) => setRequests(reqRes.requests || []))
       .catch(() => {});
-  }, [latestMatchNotifId]);
+  }, [latestRelevantNotifKey]);
 
   const toggleAvailability = async () => {
     if (!donor) return;
@@ -124,7 +128,13 @@ export default function DonorOverview() {
         />
         <StatCard
           title="Matching Alerts"
-          value={requests.filter((r) => r.myResponse === 'notified').length}
+          value={
+            requests.filter(
+              (r) =>
+                r.myResponse === 'notified' &&
+                !['Fulfilled', 'Rejected', 'Cancelled'].includes(r.requestStatus)
+            ).length
+          }
           subtitle={`${unreadCount} unread notifications`}
           icon={Bell}
           accent="amber"

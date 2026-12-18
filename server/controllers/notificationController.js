@@ -265,6 +265,15 @@ export const respondToNotification = asyncHandler(async (req, res) => {
 
   // If accepted offers >= requiredUnits, close request and notify everyone involved (REQUEST_FULFILLED)
   if (reachedTarget) {
+    await Notification.updateMany(
+      {
+        $or: [{ request_id: bloodRequest._id }, { relatedId: bloodRequest._id }],
+        type: { $in: ['NEW_REQUEST', 'matching_request'] },
+        action_status: 'pending',
+      },
+      { $set: { action_status: null } }
+    );
+
     const involvedIds = new Set([String(bloodRequest.requesterUserId)]);
     if (bloodRequest.hospitalId) {
       const hosp = await Hospital.findById(bloodRequest.hospitalId).select('userId').lean();

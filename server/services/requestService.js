@@ -4,6 +4,7 @@ import { BloodInventory } from '../models/BloodInventory.js';
 import { BloodRequest } from '../models/BloodRequest.js';
 import { Hospital } from '../models/Hospital.js';
 import { InventoryTransaction } from '../models/InventoryTransaction.js';
+import { Notification } from '../models/Notification.js';
 import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { runInTransaction } from '../utils/dbTransaction.js';
@@ -390,6 +391,17 @@ export async function updateBloodRequestStatus({ requestId, user, payload }) {
   });
 
   // Notify requester
+  if (['Fulfilled', 'Rejected', 'Cancelled'].includes(nextStatus)) {
+    await Notification.updateMany(
+      {
+        $or: [{ request_id: updated._id }, { relatedId: updated._id }],
+        type: { $in: ['NEW_REQUEST', 'matching_request'] },
+        action_status: 'pending',
+      },
+      { $set: { action_status: null } }
+    );
+  }
+
   const typeMap = {
     Approved: 'request_approved',
     Rejected: 'request_rejected',

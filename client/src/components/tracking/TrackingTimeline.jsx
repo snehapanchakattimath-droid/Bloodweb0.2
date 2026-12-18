@@ -47,7 +47,13 @@ export function TrackingTimeline({ request, session }) {
     request?.status === 'Cancelled' ||
     request?.status === 'Rejected';
 
-  const currentIndex = session ? STATUS_INDEX[session.status] ?? 1 : 0;
+  const isFulfilled = request?.status === 'Fulfilled';
+  const currentIndex =
+    isFulfilled && !isCancelled
+      ? STEPS.length - 1
+      : session
+        ? STATUS_INDEX[session.status] ?? 1
+        : 0;
 
   const getTimestamp = (key) => {
     if (key === 'request_sent') return request?.createdAt;
@@ -77,7 +83,11 @@ export function TrackingTimeline({ request, session }) {
         {STEPS.map((step, index) => {
           const Icon = step.icon;
           const isCompleted = !isCancelled && index <= currentIndex;
-          const isCurrent = !isCancelled && index === currentIndex && session?.status !== 'completed';
+          const isCurrent =
+            !isCancelled &&
+            !isFulfilled &&
+            index === currentIndex &&
+            session?.status !== 'completed';
           const ts = getTimestamp(step.key);
           const isLast = index === STEPS.length - 1;
 
@@ -127,7 +137,7 @@ export function TrackingTimeline({ request, session }) {
                     </span>
                   ) : (
                     <span className="text-[11px] text-slate-400">
-                      {isCurrent ? 'In progress' : 'Pending'}
+                      {isCurrent ? 'In progress' : isCompleted ? 'Completed' : 'Pending'}
                     </span>
                   )}
                 </div>
